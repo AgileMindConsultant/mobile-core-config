@@ -23,7 +23,7 @@ def values(**kv):
 
 
 class ValidateTest(unittest.TestCase):
-    def run_repo(self, apps, overlays=None):
+    def run_repo(self, apps, overlays=None, full=False):
         with tempfile.TemporaryDirectory() as root:
             os.makedirs(os.path.join(root, "v1"))
             os.makedirs(os.path.join(root, "registry"))
@@ -32,7 +32,8 @@ class ValidateTest(unittest.TestCase):
                 self._write(root, "v1/%s.json" % name, doc)
             for name, doc in (overlays or {}).items():
                 self._write(root, "registry/%s.json" % name, doc)
-            return validate.validate(root)[0]
+            result = validate.validate(root)
+            return result if full else result[0]
 
     @staticmethod
     def _write(root, rel, doc):
@@ -190,6 +191,38 @@ class ValidateTest(unittest.TestCase):
             self.assertEqual(validate.validate(root)[0], [])  # advisory, not a failure
             self._write(root, "v1/a.json", self.exp_doc({"name": "cap_test_v2", "arms": ["a", "b", "c"]}))
             self.assertEqual(validate.advisories(root, files, "HEAD"), [])
+
+    def test_arm_a_block_is_advisory_e12(self):
+        doc = self.exp_doc({"name": "cap_test_v1", "arms": ["a", "b"]},
+                           {"a": {"ads.interstitial_daily_cap": 20}, "b": {"ads.interstitial_daily_cap": 30}})
+        problems, _, warnings = self.run_repo({"a": doc}, full=True)
+        self.assertEqual(problems, [])  # advisory, not a failure
+        self.assertEqual(len(warnings), 1, warnings)
+        self.assertIn("(E12)", warnings[0])
+        self.assertIn("ads.interstitial_daily_cap (arm a reads 20; a pre-gap-4 client reads 8)", warnings[0])
+
+    def test_no_arm_a_block_no_warning(self):
+        for arms in [{"b": {"ads.interstitial_daily_cap": 12}}, {"a": {}, "b": {"ads.interstitial_daily_cap": 12}}, None]:
+            doc = self.exp_doc({"name": "cap_test_v1", "arms": ["a", "b"]}, arms)
+            self.assertEqual(self.run_repo({"a": doc}, full=True)[2], [])
+
+    def test_unresolvable_base_ref_warns_but_new_file_does_not(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "v1"))
+            git = lambda *a: subprocess.run(["git", "-C", root] + list(a), check=True, capture_output=True)
+            git("init", "-q")
+            git("config", "user.email", "ci@example.invalid")
+            git("config", "user.name", "ci")
+            self._write(root, "registry.json", LIBRARY)
+            git("add", "-A")
+            git("commit", "-q", "-m", "base")
+            self._write(root, "v1/a.json", self.exp_doc({"name": "cap_test_v1", "arms": ["a", "b"]}))
+            files = [os.path.join(root, "v1", "a.json")]
+            self.assertEqual(validate.advisories(root, files, "HEAD"), [])  # new in this PR: silent
+            notes = validate.advisories(root, files, "origin/main")
+            self.assertEqual(len(notes), 1, notes)
+            self.assertIn("'origin/main' does not resolve", notes[0])
 
 
 if __name__ == "__main__":

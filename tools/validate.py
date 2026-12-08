@@ -21,7 +21,10 @@ a 2-8 positional prefix of a..h (E2); arm_values appears without experiment (E6)
 an arm block names an undeclared arm (E5); an arm key is missing from values (E4);
 or an arm value fails the same key, type, range and secret checks as values.
 With --base-ref REF, a file whose experiment keeps its name but changes its arm
-count against REF gets an advisory warning (E10); it does not fail.
+count against REF gets an advisory warning (E10); it does not fail. A REF that does
+not resolve to a commit is reported as a warning, so the E10 check never goes quiet.
+An arm_values.a block is also an advisory warning (E12): arm a is the control by
+having no block, so with one, the values baseline is read only by pre-gap-4 clients.
 """
 import glob
 import json
@@ -141,7 +144,7 @@ def check_entries(path, label, entries, registry, has_overlay, problems):
             problems.append("%s: secret-shaped string %r" % (path, s[:24]))
 
 
-def check_experiment(path, doc, registry, has_overlay, problems):
+def check_experiment(path, doc, registry, has_overlay, problems, warnings):
     exp = doc.get("experiment")
     arm_values = doc.get("arm_values")
     if exp is None:
@@ -175,9 +178,17 @@ def check_experiment(path, doc, registry, has_overlay, problems):
             if key not in doc["values"]:
                 problems.append("%s: arm_values.%s.%s has no baseline in values (E4)" % (path, arm, key))
         check_entries(path, "arm_values.%s." % arm, block, registry, has_overlay, problems)
+        if arm == "a" and block:
+            baseline = ", ".join("%s (arm a reads %s; a pre-gap-4 client reads %s)"
+                                 % (k, json.dumps(v), json.dumps(doc["values"].get(k)))
+                                 for k, v in sorted(block.items()) if k in doc["values"])
+            if baseline:
+                warnings.append("%s: arm_values.a overrides %s. Arm a is the control by having no "
+                                "block, so the values baseline now reaches only pre-gap-4 clients, a "
+                                "setting no arm tests. Fine if deliberate (E12)" % (path, baseline))
 
 
-def check_values(path, doc, registry, has_overlay, problems):
+def check_values(path, doc, registry, has_overlay, problems, warnings):
     if not isinstance(doc, dict) or not REQUIRED_ROOT <= set(doc) <= REQUIRED_ROOT | OPTIONAL_ROOT:
         problems.append("%s: root must have schema_version, config_version, values and optionally "
                         "experiment, arm_values" % path)
@@ -190,10 +201,20 @@ def check_values(path, doc, registry, has_overlay, problems):
         problems.append("%s: values must be an object" % path)
         return
     check_entries(path, "", doc["values"], registry, has_overlay, problems)
-    check_experiment(path, doc, registry, has_overlay, problems)
+    check_experiment(path, doc, registry, has_overlay, problems, warnings)
+
+
+def ref_resolves(root, base_ref):
+    try:
+        subprocess.run(["git", "-C", root, "rev-parse", "--verify", "--quiet", "%s^{commit}" % base_ref],
+                       capture_output=True, check=True)
+    except (subprocess.CalledProcessError, OSError):
+        return False
+    return True
 
 
 def base_experiment(root, rel, base_ref):
+    """The experiment at base_ref, or None (also when rel is new; check ref_resolves first)."""
     try:
         out = subprocess.run(["git", "-C", root, "show", "%s:%s" % (base_ref, rel)],
                              capture_output=True, text=True, check=True).stdout
@@ -205,6 +226,9 @@ def base_experiment(root, rel, base_ref):
 
 def advisories(root, files, base_ref):
     """E10: an experiment name is immutable once live, and so is its arm count."""
+    if not ref_resolves(root, base_ref):
+        return ["--base-ref %r does not resolve to a commit (shallow checkout or renamed branch?); "
+                "the E10 arm-count check did not run" % base_ref]
     notes = []
     for path in files:
         rel = os.path.relpath(path, root).replace(os.sep, "/")
@@ -224,8 +248,8 @@ def advisories(root, files, base_ref):
 
 
 def validate(root):
-    """Return (problem list, number of v1 files checked) for the repo at root."""
-    problems = []
+    """Return (problem list, number of v1 files checked, warning list) for the repo at root."""
+    problems, warnings = [], []
     with open(os.path.join(root, "registry.json"), encoding="utf-8") as f:
         library = json.load(f)["keys"]
     files = sorted(glob.glob(os.path.join(root, "v1", "*.json")))
@@ -241,8 +265,8 @@ def validate(root):
         game = overlays.get(os.path.basename(path))
         registry = dict(library)
         registry.update(game or {})
-        check_values(path, doc, registry, game is not None, problems)
-    return problems, len(files)
+        check_values(path, doc, registry, game is not None, problems, warnings)
+    return problems, len(files), warnings
 
 
 def main():
@@ -253,10 +277,11 @@ def main():
         base_ref = args[i + 1]
         del args[i:i + 2]
     root = args[0] if args else "."
-    problems, count = validate(root)
+    problems, count, warnings = validate(root)
     if base_ref:
-        for note in advisories(root, sorted(glob.glob(os.path.join(root, "v1", "*.json"))), base_ref):
-            print("WARN ", note)
+        warnings += advisories(root, sorted(glob.glob(os.path.join(root, "v1", "*.json"))), base_ref)
+    for note in warnings:
+        print("WARN ", note)
     for p in problems:
         print("FAIL ", p)
     if problems:
