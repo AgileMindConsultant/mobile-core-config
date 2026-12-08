@@ -11,4 +11,5 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      - run: python3 tools/test_validate.py
       - run: python3 tools/validate.py
