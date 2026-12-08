@@ -1,0 +1,117 @@
+{
+  "keys": {
+    "game.ads.interstitial_start_level": {
+      "default": 6,
+      "max": 50,
+      "min": 1,
+      "type": "NUMBER"
+    },
+    "game.booster.free_undo_per_level": {
+      "default": 3,
+      "max": 10,
+      "min": 0,
+      "type": "NUMBER"
+    },
+    "game.booster.shuffle_cost": {
+      "default": 100,
+      "max": 1000,
+      "min": 10,
+      "type": "NUMBER"
+    },
+    "game.chest.max_coins": {
+      "default": 60,
+      "max": 150,
+      "min": 5,
+      "type": "NUMBER"
+    },
+    "game.chest.min_coins": {
+      "default": 20,
+      "max": 100,
+      "min": 5,
+      "type": "NUMBER"
+    },
+    "game.daily_gift.day1_coins": {
+      "default": 10,
+      "max": 50,
+      "min": 0,
+      "type": "NUMBER"
+    },
+    "game.daily_gift.day2_coins": {
+      "default": 15,
+      "max": 50,
+      "min": 0,
+      "type": "NUMBER"
+    },
+    "game.daily_gift.day3_coins": {
+      "default": 15,
+      "max": 50,
+      "min": 0,
+      "type": "NUMBER"
+    },
+    "game.daily_gift.day4_coins": {
+      "default": 20,
+      "max": 75,
+      "min": 0,
+      "type": "NUMBER"
+    },
+    "game.daily_gift.day5_coins": {
+      "default": 20,
+      "max": 75,
+      "min": 0,
+      "type": "NUMBER"
+    },
+    "game.daily_gift.day6_coins": {
+      "default": 25,
+      "max": 75,
+      "min": 0,
+      "type": "NUMBER"
+    },
+    "game.daily_gift.day7_coins": {
+      "default": 50,
+      "max": 150,
+      "min": 0,
+      "type": "NUMBER"
+    },
+    "game.reward.free_coins_amount": {
+      "default": 25,
+      "max": 200,
+      "min": 0,
+      "type": "NUMBER"
+    },
+    "game.reward.free_coins_daily_limit": {
+      "default": 5,
+      "max": 20,
+      "min": 0,
+      "type": "NUMBER"
+    },
+    "game.reward.hard_level_multiplier": {
+      "default": 2,
+      "max": 5,
+      "min": 1,
+      "type": "NUMBER"
+    },
+    "game.reward.level_claim_coins": {
+      "default": 50,
+      "max": 500,
+      "min": 10,
+      "type": "NUMBER"
+    },
+    "game.reward.level_claim_multiplier": {
+      "default": 3,
+      "max": 5,
+      "min": 1,
+      "type": "NUMBER"
+    },
+    "game.shop.starter_pack_enabled": {
+      "default": true,
+      "type": "BOOL"
+    },
+    "game.shop.starter_pack_timer_s": {
+      "default": 86400,
+      "max": 604800,
+      "min": 3600,
+      "type": "NUMBER"
+    }
+  },
+  "schema_version": 1
+}
