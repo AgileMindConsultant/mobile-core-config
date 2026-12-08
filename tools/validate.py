@@ -13,11 +13,21 @@ Fails if:
   holds a key in neither registry (a game. key with no overlay is called out by name);
   holds a wrong-typed or out-of-range value; or contains a secret-shaped string
   (ad unit id, API key, token, e-mail, long opaque string).
+
+Experiments (gap 4 spec on AGIAAAA-4130): a v1 file may add "experiment"
+{name, arms} and "arm_values" {arm: {key: value}}. Fails if: experiment is not one
+object (E1); its name is not ^[a-z0-9_]+_v[0-9]+$ within 40 chars; its arms are not
+a 2-8 positional prefix of a..h (E2); arm_values appears without experiment (E6);
+an arm block names an undeclared arm (E5); an arm key is missing from values (E4);
+or an arm value fails the same key, type, range and secret checks as values.
+With --base-ref REF, a file whose experiment keeps its name but changes its arm
+count against REF gets an advisory warning (E10); it does not fail.
 """
 import glob
 import json
 import os
 import re
+import subprocess
 import sys
 
 SECRET_RE = re.compile(
@@ -27,6 +37,11 @@ SECRET_RE = re.compile(
 GAME_KEY_RE = re.compile(r"^game\.[a-z0-9_]+(\.[a-z0-9_]+)*$")
 MAX_GAME_KEYS = 64
 OVERLAY_TYPES = ("NUMBER", "BOOL")
+BUCKET_NAMES = ["a", "b", "c", "d", "e", "f", "g", "h"]
+EXPERIMENT_NAME_RE = re.compile(r"^[a-z0-9_]+_v[0-9]+$")
+MAX_EXPERIMENT_NAME = 40
+REQUIRED_ROOT = {"schema_version", "config_version", "values"}
+OPTIONAL_ROOT = {"experiment", "arm_values"}
 
 
 def strings(value):
@@ -97,18 +112,8 @@ def check_overlay(path, library, problems):
     return None if len(problems) > before else keys
 
 
-def check_values(path, doc, registry, has_overlay, problems):
-    if not isinstance(doc, dict) or set(doc) != {"schema_version", "config_version", "values"}:
-        problems.append("%s: root must have exactly schema_version, config_version, values" % path)
-        return
-    if not is_int(doc["schema_version"]) or doc["schema_version"] != 1:
-        problems.append("%s: schema_version must be 1" % path)
-    if not is_int(doc["config_version"]) or doc["config_version"] < 0:
-        problems.append("%s: config_version must be an integer >= 0" % path)
-    if not isinstance(doc["values"], dict):
-        problems.append("%s: values must be an object" % path)
-        return
-    for key, value in doc["values"].items():
+def check_entries(path, label, entries, registry, has_overlay, problems):
+    for key, value in entries.items():
         meta = registry.get(key)
         if meta is None:
             if key.startswith("game.") and not has_overlay:
@@ -120,19 +125,102 @@ def check_values(path, doc, registry, has_overlay, problems):
         t = meta["type"]
         if t == "NUMBER":
             if not is_num(value):
-                problems.append("%s: %s must be a number" % (path, key))
+                problems.append("%s: %s%s must be a number" % (path, label, key))
             elif (meta.get("min") is not None and value < meta["min"]) or \
                     (meta.get("max") is not None and value > meta["max"]):
-                problems.append("%s: %s=%s outside [%s, %s]" % (path, key, value, meta.get("min"), meta.get("max")))
+                problems.append("%s: %s%s=%s outside [%s, %s]"
+                                % (path, label, key, value, meta.get("min"), meta.get("max")))
         elif t == "BOOL" and not isinstance(value, bool):
-            problems.append("%s: %s must be a bool" % (path, key))
+            problems.append("%s: %s%s must be a bool" % (path, label, key))
         elif t == "STRING" and not isinstance(value, str):
-            problems.append("%s: %s must be a string" % (path, key))
+            problems.append("%s: %s%s must be a string" % (path, label, key))
         elif t == "JSON" and not isinstance(value, dict):
-            problems.append("%s: %s must be an object" % (path, key))
-    for s in strings(doc["values"]):
+            problems.append("%s: %s%s must be an object" % (path, label, key))
+    for s in strings(entries):
         if SECRET_RE.search(s):
             problems.append("%s: secret-shaped string %r" % (path, s[:24]))
+
+
+def check_experiment(path, doc, registry, has_overlay, problems):
+    exp = doc.get("experiment")
+    arm_values = doc.get("arm_values")
+    if exp is None:
+        if arm_values is not None:
+            problems.append("%s: arm_values without experiment (E6)" % path)
+        return
+    if not isinstance(exp, dict) or set(exp) != {"name", "arms"}:
+        problems.append("%s: experiment must be one object with exactly name and arms (E1)" % path)
+        return
+    name, arms = exp["name"], exp["arms"]
+    if not isinstance(name, str) or len(name) > MAX_EXPERIMENT_NAME or not EXPERIMENT_NAME_RE.match(name):
+        problems.append("%s: experiment name %r must match <subject>_<what>_v<n>, max %d chars"
+                        % (path, name, MAX_EXPERIMENT_NAME))
+    if not isinstance(arms, list) or not 2 <= len(arms) <= len(BUCKET_NAMES) \
+            or arms != BUCKET_NAMES[:len(arms)]:
+        problems.append("%s: experiment arms %r must be a 2-8 prefix of %s (E2)" % (path, arms, BUCKET_NAMES))
+        return
+    if arm_values is None:
+        return  # enrolment only, e.g. a price test (spec section 6)
+    if not isinstance(arm_values, dict):
+        problems.append("%s: arm_values must be an object" % path)
+        return
+    for arm, block in arm_values.items():
+        if arm not in arms:
+            problems.append("%s: arm_values.%s is not a declared arm (E5)" % (path, arm))
+            continue
+        if not isinstance(block, dict):
+            problems.append("%s: arm_values.%s must be an object" % (path, arm))
+            continue
+        for key in block:
+            if key not in doc["values"]:
+                problems.append("%s: arm_values.%s.%s has no baseline in values (E4)" % (path, arm, key))
+        check_entries(path, "arm_values.%s." % arm, block, registry, has_overlay, problems)
+
+
+def check_values(path, doc, registry, has_overlay, problems):
+    if not isinstance(doc, dict) or not REQUIRED_ROOT <= set(doc) <= REQUIRED_ROOT | OPTIONAL_ROOT:
+        problems.append("%s: root must have schema_version, config_version, values and optionally "
+                        "experiment, arm_values" % path)
+        return
+    if not is_int(doc["schema_version"]) or doc["schema_version"] != 1:
+        problems.append("%s: schema_version must be 1" % path)
+    if not is_int(doc["config_version"]) or doc["config_version"] < 0:
+        problems.append("%s: config_version must be an integer >= 0" % path)
+    if not isinstance(doc["values"], dict):
+        problems.append("%s: values must be an object" % path)
+        return
+    check_entries(path, "", doc["values"], registry, has_overlay, problems)
+    check_experiment(path, doc, registry, has_overlay, problems)
+
+
+def base_experiment(root, rel, base_ref):
+    try:
+        out = subprocess.run(["git", "-C", root, "show", "%s:%s" % (base_ref, rel)],
+                             capture_output=True, text=True, check=True).stdout
+        exp = json.loads(out).get("experiment")
+    except (subprocess.CalledProcessError, ValueError, AttributeError, OSError):
+        return None
+    return exp if isinstance(exp, dict) else None
+
+
+def advisories(root, files, base_ref):
+    """E10: an experiment name is immutable once live, and so is its arm count."""
+    notes = []
+    for path in files:
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        try:
+            with open(path, encoding="utf-8") as f:
+                exp = json.load(f).get("experiment")
+        except (ValueError, AttributeError):
+            continue
+        old = base_experiment(root, rel, base_ref)
+        if isinstance(exp, dict) and old and old.get("name") == exp.get("name") \
+                and isinstance(old.get("arms"), list) and isinstance(exp.get("arms"), list) \
+                and len(old["arms"]) != len(exp["arms"]):
+            notes.append("%s: experiment %r changes arm count %d -> %d; that reshuffles every cohort. "
+                         "Use a new name with the next _v suffix (E10)"
+                         % (rel, exp.get("name"), len(old["arms"]), len(exp["arms"])))
+    return notes
 
 
 def validate(root):
@@ -158,8 +246,17 @@ def validate(root):
 
 
 def main():
-    root = sys.argv[1] if len(sys.argv) > 1 else "."
+    args = sys.argv[1:]
+    base_ref = None
+    if "--base-ref" in args:
+        i = args.index("--base-ref")
+        base_ref = args[i + 1]
+        del args[i:i + 2]
+    root = args[0] if args else "."
     problems, count = validate(root)
+    if base_ref:
+        for note in advisories(root, sorted(glob.glob(os.path.join(root, "v1", "*.json"))), base_ref):
+            print("WARN ", note)
     for p in problems:
         print("FAIL ", p)
     if problems:

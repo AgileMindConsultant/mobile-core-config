@@ -107,5 +107,90 @@ class ValidateTest(unittest.TestCase):
         self.assertFails(self.run_repo({"g": values()}, {"g": "{"}), "invalid JSON")
 
 
+    # --- experiments (gap 4 spec, AGIAAAA-4130) ---
+
+    def exp_doc(self, exp=None, arms=None, **kv):
+        doc = values(**(kv or {"ads.interstitial_daily_cap": 8}))
+        if exp is not None:
+            doc["experiment"] = exp
+        if arms is not None:
+            doc["arm_values"] = arms
+        return doc
+
+    def test_valid_experiment_passes(self):
+        doc = self.exp_doc({"name": "cap_test_v1", "arms": ["a", "b"]},
+                           {"b": {"ads.interstitial_daily_cap": 12}})
+        self.assertEqual(self.run_repo({"a": doc}), [])
+
+    def test_enrolment_only_experiment_passes(self):
+        doc = self.exp_doc({"name": "price_test_v1", "arms": ["a", "b"]})
+        self.assertEqual(self.run_repo({"a": doc}), [])
+
+    def test_game_key_arm_with_overlay_passes(self):
+        doc = self.exp_doc({"name": "shuffle_cost_v1", "arms": ["a", "b", "c"]},
+                           {"b": {"game.booster.shuffle_cost": 150}, "c": {"game.booster.shuffle_cost": 200}},
+                           **{"game.booster.shuffle_cost": 100})
+        self.assertEqual(self.run_repo({"ballsort": doc}, {"ballsort": OVERLAY}), [])
+
+    def test_unknown_root_field_still_fails(self):
+        doc = values(**{"ads.interstitial_daily_cap": 8})
+        doc["experiments"] = []
+        self.assertFails(self.run_repo({"a": doc}), "root must have")
+
+    def test_arm_values_without_experiment_fails_e6(self):
+        doc = self.exp_doc(None, {"b": {"ads.interstitial_daily_cap": 12}})
+        self.assertFails(self.run_repo({"a": doc}), "(E6)")
+
+    def test_experiment_list_fails_e1(self):
+        self.assertFails(self.run_repo({"a": self.exp_doc([{"name": "x_v1", "arms": ["a", "b"]}])}), "(E1)")
+
+    def test_bad_names_fail(self):
+        for name in ["cap_test", "Cap_v1", "cap test_v1", "x_" * 20 + "v1", 7]:
+            p = self.run_repo({"a": self.exp_doc({"name": name, "arms": ["a", "b"]})})
+            self.assertFails(p, "_v<n>")
+
+    def test_arms_must_be_prefix_e2(self):
+        for arms in [["a"], ["b", "a"], ["a", "c"], ["control", "treatment"], list("abcdefghi"), "ab"]:
+            p = self.run_repo({"a": self.exp_doc({"name": "cap_test_v1", "arms": arms})})
+            self.assertFails(p, "(E2)")
+
+    def test_undeclared_arm_fails_e5(self):
+        doc = self.exp_doc({"name": "cap_test_v1", "arms": ["a", "b"]}, {"c": {"ads.interstitial_daily_cap": 12}})
+        self.assertFails(self.run_repo({"a": doc}), "(E5)")
+
+    def test_arm_key_without_baseline_fails_e4(self):
+        doc = self.exp_doc({"name": "cap_test_v1", "arms": ["a", "b"]},
+                           {"b": {"ads.interstitial_daily_cap": 12}}, **{"ads.interstitial_cooldown_s": 60})
+        self.assertFails(self.run_repo({"a": doc}), "(E4)")
+
+    def test_arm_value_range_type_and_secret_checked(self):
+        doc = self.exp_doc({"name": "cap_test_v1", "arms": ["a", "b", "c"]},
+                           {"b": {"ads.interstitial_daily_cap": 99}, "c": {"ads.interstitial_daily_cap": "ca-app-pub-1"}})
+        p = self.run_repo({"a": doc})
+        self.assertFails(p, "arm_values.b.ads.interstitial_daily_cap=99 outside [1, 50]")
+        self.assertFails(p, "arm_values.c.ads.interstitial_daily_cap must be a number")
+        self.assertFails(p, "secret-shaped string")
+
+    def test_arm_count_change_is_advisory_e10(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "v1"))
+            self._write(root, "registry.json", LIBRARY)
+            git = lambda *a: subprocess.run(["git", "-C", root] + list(a), check=True, capture_output=True)
+            git("init", "-q")
+            git("config", "user.email", "ci@example.invalid")
+            git("config", "user.name", "ci")
+            self._write(root, "v1/a.json", self.exp_doc({"name": "cap_test_v1", "arms": ["a", "b"]}))
+            git("add", "-A")
+            git("commit", "-q", "-m", "base")
+            self._write(root, "v1/a.json", self.exp_doc({"name": "cap_test_v1", "arms": ["a", "b", "c"]}))
+            files = [os.path.join(root, "v1", "a.json")]
+            notes = validate.advisories(root, files, "HEAD")
+            self.assertTrue(any("(E10)" in n for n in notes), notes)
+            self.assertEqual(validate.validate(root)[0], [])  # advisory, not a failure
+            self._write(root, "v1/a.json", self.exp_doc({"name": "cap_test_v2", "arms": ["a", "b", "c"]}))
+            self.assertEqual(validate.advisories(root, files, "HEAD"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

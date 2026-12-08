@@ -8,8 +8,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: python3 tools/test_validate.py
-      - run: python3 tools/validate.py
+      - run: python3 tools/validate.py ${{ github.base_ref && format('--base-ref origin/{0}', github.base_ref) || '' }}
