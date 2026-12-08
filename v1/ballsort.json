@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "config_version": 1,
+  "values": {
+    "game.ads.interstitial_start_level": 6,
+    "game.booster.free_undo_per_level": 3,
+    "game.booster.shuffle_cost": 100,
+    "game.chest.max_coins": 60,
+    "game.chest.min_coins": 20,
+    "game.daily_gift.day1_coins": 10,
+    "game.daily_gift.day2_coins": 15,
+    "game.daily_gift.day3_coins": 15,
+    "game.daily_gift.day4_coins": 20,
+    "game.daily_gift.day5_coins": 20,
+    "game.daily_gift.day6_coins": 25,
+    "game.daily_gift.day7_coins": 50,
+    "game.reward.free_coins_amount": 25,
+    "game.reward.free_coins_daily_limit": 5,
+    "game.reward.hard_level_multiplier": 2,
+    "game.reward.level_claim_coins": 50,
+    "game.reward.level_claim_multiplier": 3,
+    "game.shop.starter_pack_enabled": true,
+    "game.shop.starter_pack_timer_s": 86400
+  }
+}
