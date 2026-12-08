@@ -192,13 +192,13 @@ class ValidateTest(unittest.TestCase):
             self._write(root, "v1/a.json", self.exp_doc({"name": "cap_test_v2", "arms": ["a", "b", "c"]}))
             self.assertEqual(validate.advisories(root, files, "HEAD"), [])
 
-    def test_arm_a_block_is_advisory_e11(self):
+    def test_arm_a_block_is_advisory_e12(self):
         doc = self.exp_doc({"name": "cap_test_v1", "arms": ["a", "b"]},
                            {"a": {"ads.interstitial_daily_cap": 20}, "b": {"ads.interstitial_daily_cap": 30}})
         problems, _, warnings = self.run_repo({"a": doc}, full=True)
         self.assertEqual(problems, [])  # advisory, not a failure
         self.assertEqual(len(warnings), 1, warnings)
-        self.assertIn("(E11)", warnings[0])
+        self.assertIn("(E12)", warnings[0])
         self.assertIn("ads.interstitial_daily_cap (arm a reads 20; a pre-gap-4 client reads 8)", warnings[0])
 
     def test_no_arm_a_block_no_warning(self):

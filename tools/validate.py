@@ -23,7 +23,7 @@ or an arm value fails the same key, type, range and secret checks as values.
 With --base-ref REF, a file whose experiment keeps its name but changes its arm
 count against REF gets an advisory warning (E10); it does not fail. A REF that does
 not resolve to a commit is reported as a warning, so the E10 check never goes quiet.
-An arm_values.a block is also an advisory warning (E11): arm a is the control by
+An arm_values.a block is also an advisory warning (E12): arm a is the control by
 having no block, so with one, the values baseline is read only by pre-gap-4 clients.
 """
 import glob
@@ -185,7 +185,7 @@ def check_experiment(path, doc, registry, has_overlay, problems, warnings):
             if baseline:
                 warnings.append("%s: arm_values.a overrides %s. Arm a is the control by having no "
                                 "block, so the values baseline now reaches only pre-gap-4 clients, a "
-                                "setting no arm tests. Fine if deliberate (E11)" % (path, baseline))
+                                "setting no arm tests. Fine if deliberate (E12)" % (path, baseline))
 
 
 def check_values(path, doc, registry, has_overlay, problems, warnings):

@@ -18,7 +18,7 @@ bucket weights). This is the only public repo; the code repos are private.
 - Edit through a PR; merging to `main` is live to every installed build within one fetch.
 - **A/B tests** (spec on AGIAAAA-4130): add `"experiment": {"name": "<subject>_<what>_v1", "arms": ["a", "b"]}`
   and `"arm_values": {"b": {"<key>": <value>}}`. `values` is the baseline and arm `a` (no block) is the control.
-  An `arm_values.a` block leaves the baseline to pre-gap-4 clients only (CI warns, E11).
+  An `arm_values.a` block leaves the baseline to pre-gap-4 clients only (CI warns, E12).
   Every arm key needs a baseline in `values`. One experiment per app. Never change a live experiment's name or
   arm count; start a new `_v<n+1>` instead (CI warns). Price tests use an enrolment-only experiment with no
   `arm_values`, because SKU ids are never remote.
