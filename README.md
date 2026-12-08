@@ -9,4 +9,10 @@ bucket weights). This is the only public repo; the code repos are private.
 - Keys must exist in `registry.json` (vendored export of mobile-core's `ConfigKeys`; refresh with
   `python tools/export_config_registry.py --write <path>` in mobile-core). CI (`tools/validate.py`) rejects unknown
   keys, wrong types, out-of-range numbers and secret-shaped strings. Clients also clamp and ignore bad values.
+- **Game keys** (`game.*`) for app `<app_id>` must exist in `registry/<app_id>.json`, the game's overlay.
+  Generate it in the game repo with mobile-core's `tools/export_game_registry.py <game_registry.json> --write`
+  and copy it here; never hand-edit. `v1/<app_id>.json` is validated against `registry.json` plus its own
+  overlay only. CI rejects an overlay that uses a non-`game.` key, redeclares a library key, has a NUMBER
+  without `min`/`max`, a type other than NUMBER/BOOL, or more than 64 keys; an invalid overlay is rejected
+  whole. Rules: registry v1 spec (AGIAAAA-3289).
 - Edit through a PR; merging to `main` is live to every installed build within one fetch.
