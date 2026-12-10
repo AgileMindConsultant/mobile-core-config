@@ -1,0 +1,21 @@
+{
+  "keys": {
+    "game.interstitial_start_level": {
+      "default": 6,
+      "max": 200,
+      "min": 1,
+      "type": "NUMBER"
+    },
+    "game.starter_pack_visible": {
+      "default": true,
+      "type": "BOOL"
+    },
+    "game.tray_full_extra_slot_cost_coins": {
+      "default": 200,
+      "max": 1000,
+      "min": 1,
+      "type": "NUMBER"
+    }
+  },
+  "schema_version": 1
+}
