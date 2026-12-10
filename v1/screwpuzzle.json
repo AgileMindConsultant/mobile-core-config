@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "config_version": 1,
+  "values": {
+    "ads.daily_window_s": 86400,
+    "ads.interstitial_cooldown_s": 180,
+    "ads.interstitial_daily_cap": 8,
+    "ads.rewarded_recent_window_s": 45,
+    "game.interstitial_start_level": 6,
+    "game.starter_pack_visible": true,
+    "game.tray_full_extra_slot_cost_coins": 200
+  }
+}
